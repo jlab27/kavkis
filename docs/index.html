@@ -708,7 +708,15 @@ function storeFrom(n){n=n||"";var r=STORES.filter(function(s){return n.indexOf(s
 function readReceipt(text,f){
   rmsg('<p class="note">קוראים את הקבלה…</p>');
   if(!f){rmsg('<p class="note">בחרו צילום או PDF.</p>');return}
-  getOcrWorker().then(function(worker){return filePages(f).then(function(pages){return pages.reduce(function(chain,page){return chain.then(function(acc){return worker.recognize(page).then(function(out){return acc+"\n"+out.data.text})})},Promise.resolve("")})})}).then(function(raw){
+  getOcrWorker().then(function(worker){
+    return filePages(f).then(function(pages){
+      return pages.reduce(function(chain,page){
+        return chain.then(function(acc){
+          return worker.recognize(page).then(function(out){return acc+"\n"+out.data.text});
+        });
+      },Promise.resolve(""));
+    });
+  }).then(function(raw){
     found=receiptCandidates(raw);
     if(!found.length){rmsg('<p class="note">לא נמצאו מוצרים בקבלה. נסו תמונה ברורה יותר.</p>');return}
     var dt=new Date().toISOString().slice(0,10),sid="";
