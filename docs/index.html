@@ -28,7 +28,6 @@ summary::-webkit-details-marker{display:none}
 .nm b{display:block;font-weight:400}
 .nm span{color:var(--mute);font-size:14px}
 .ph{width:52px;height:52px;border-radius:10px;background:var(--beige);display:flex;align-items:center;justify-content:center;font-size:28px;overflow:hidden;flex:none}
-.ph img{width:100%;height:100%;object-fit:cover}
 .tag{background:var(--orange);color:#fff;font:400 20px var(--disp);padding:4px 10px;border-radius:14px 6px 6px 14px;white-space:nowrap}
 .tag i{font-style:normal;font-size:13px;margin-inline-start:2px}
 .pf{background:none;border:0;line-height:0;color:var(--heart);cursor:pointer;padding:6px 2px}
@@ -287,17 +286,7 @@ var STORES=[
  {id:"osher",fr:"Osher Ad",he:"אושר עד"},
  {id:"tivtaam",fr:"Tiv Taam",he:"טיב טעם"}
 ];
-var PRODUCTS=[
- {code:"7290000000011",fr:"Lait 3 % 1 L",he:"חלב 3% 1 ליטר",p:[6.9,6.2,6.5,6.4,6.1,7.2]},
- {code:"7290000000028",fr:"Œufs M x12",he:"ביצים M 12 יח׳",p:[14.9,12.9,13.9,13.5,12.5,15.9]},
- {code:"7290000000035",fr:"Pain de mie",he:"לחם פרוס",p:[8.5,7.9,8.2,null,7.8,9.5]},
- {code:"7290000000042",fr:"Huile d’olive 750 ml",he:"שמן זית 750 מ״ל",p:[38.9,34.9,36.9,35.9,33.9,41.9]},
- {code:"7290000000059",fr:"Riz basmati 1 kg",he:"אורז בסמטי 1 ק״ג",p:[12.9,10.9,11.9,11.5,10.5,13.9]},
- {code:"7290000000066",fr:"Café turc 200 g",he:"קפה שחור 200 גרם",p:[15.9,13.9,14.9,14.5,13.5,16.9]},
- {code:"7290000000073",fr:"Houmous 400 g",he:"חומוס 400 גרם",p:[14.9,12.9,13.9,13.4,12.4,15.5]},
- {code:"7290000000080",fr:"Spaghetti 500 g",he:"ספגטי 500 גרם",p:[5.9,4.9,5.5,5.2,4.7,6.5]}
-];
-var EMO={"7290000000011":"🥛","7290000000028":"🥚","7290000000035":"🍞","7290000000042":"🫒","7290000000059":"🍚","7290000000066":"☕","7290000000073":"🧆","7290000000080":"🍝"};
+var PRODUCTS=[];
 var favs=[],pf=[],custom=[],lists=[],sav=[],hist=[],brs={},prof={},seen=[],$=function(i){return document.getElementById(i)};
 try{
   var s=localStorage.getItem("pm-favs");if(s)favs=(JSON.parse(s)||[]).slice(0,3);
@@ -314,13 +303,13 @@ function save(){try{localStorage.setItem("pm-favs",JSON.stringify(favs));localSt
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function allP(){return PRODUCTS.concat(custom)}
 function fmt(n){return n.toFixed(2).replace(".",",")}
-function ph(p){return '<div class="ph"'+(!p.img&&/^\d{8,14}$/.test(p.code||"")?' data-bc="'+p.code+'"':'')+'>'+(p.img?'<img src="'+p.img+'" alt="">':(EMO[p.code]||"🛒"))+'</div>'}
+function ph(p){return '<div class="ph" aria-hidden="true">🛒</div>'}
 function hs(on){return '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="'+(on?"currentColor":"none")+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'}
 function sto(id){return STORES.filter(function(x){return x.id===id})[0]}
 function chip(s,attr,pressed){
   return '<button class="chip" '+attr+'="'+s.id+'"'+(pressed?' aria-pressed="true" aria-label="הסרת '+s.he+'"':'')+'>'+s.he+(pressed?'<span class="x">✕</span>':'')+'</button>';
 }
-var PROMOS={shufersal:[["7290000000011",5.5],["7290000000066",12.9],["7290000000080",3.9]],rami:[["7290000000028",10.9],["7290000000042",29.9],["7290000000059",8.9]],victory:[["7290000000073",10.9],["7290000000035",6.5],["7290000000011",5.2]],yohananof:[["7290000000042",31.9],["7290000000066",11.9],["7290000000059",9.5]],osher:[["7290000000028",9.9],["7290000000073",9.9],["7290000000080",3.5]],tivtaam:[["7290000000011",5.9],["7290000000042",34.9],["7290000000035",7.5]]};
+var PROMOS={};
 function promoBlock(id){
   var s=sto(id),i=STORES.indexOf(s),real=!!(BR[id]&&BR[id].length),today=new Date().toISOString().slice(0,10),l=[],head="";
   function prod(c){return PRODUCTS.filter(function(q){return q.code===c})[0]}
@@ -359,6 +348,7 @@ function item(p,open,mine){
 function render(){
   var q=$("q").value.trim().toLowerCase();
   if(!q){$("res").innerHTML="";return}
+  if(!REAL){$("res").innerHTML='<div class="empty">'+(DATA_STATUS==="loading"?"טוענים את מחירי המוצרים. נסו שוב בעוד רגע.":"מחירי המוצרים לא נטענו. רעננו את הדף.")+'</div>';return}
   var list=allP().filter(function(p){return p.code.indexOf(q)>-1||p.he.indexOf(q)>-1}).slice(0,30);
   $("res").innerHTML=list.length?list.map(function(p){return item(p,list.length===1)}).join(""):'<div class="empty">לא נמצא מוצר. בדקו את השם או הברקוד.</div>';
 }
@@ -788,8 +778,7 @@ function goHome(){
 }
 $("home").addEventListener("click",goHome);
 $("home").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();goHome()}});
-var BR={},PD={},REAL=false,IMG={},imgBusy=0;
-try{IMG=JSON.parse(localStorage.getItem("pm-img")||"{}")}catch(e){}
+var BR={},PD={},REAL=false,DATA_STATUS="loading";
 function jget(u){return fetch(u).then(function(r){if(!r.ok)throw new Error(u);return r.json()})}
 function applyPD(id){var l=PD[id]&&PD[id][brs[id]];PROMOS[id]=(l||[]).map(function(x){return[x[0],x[1]]})}
 function loadPD(id){
@@ -801,26 +790,11 @@ $("stores").addEventListener("change",function(e){
   var b=e.target.closest("[data-br]");
   if(b){var id=b.getAttribute("data-br");brs[id]=b.value;save();if(PD[id])applyPD(id);else loadPD(id);drawStores();drawBell()}
 });
-function setImg(el,u){if(u)el.innerHTML='<img src="'+esc(u)+'" alt="" loading="lazy">'}
-function loadImgs(){
-  if(!REAL)return;
-  var n=0;
-  document.querySelectorAll(".ph[data-bc]").forEach(function(el){
-    var c=el.getAttribute("data-bc");
-    if(IMG[c]!==undefined){if(IMG[c])setImg(el,IMG[c]);el.removeAttribute("data-bc");return}
-    if(n>=6||imgBusy>=6)return;
-    n++;imgBusy++;el.removeAttribute("data-bc");
-    fetch("https://world.openfoodfacts.org/api/v2/product/"+c+".json?fields=image_front_small_url").then(function(r){return r.json()}).then(function(d){
-      var u=(d&&d.product&&d.product.image_front_small_url)||"";IMG[c]=u;setImg(el,u);
-    }).catch(function(){}).then(function(){imgBusy--;try{localStorage.setItem("pm-img",JSON.stringify(IMG))}catch(e){}});
-  });
-}
-setInterval(loadImgs,1500);
 jget("data/products.json").then(function(a){
-  if(!a||!a.length)return;
-  PRODUCTS=a;PROMOS={};REAL=true;
+  if(!a||!a.length)throw new Error("empty product list");
+  PRODUCTS=a;PROMOS={};REAL=true;DATA_STATUS="ready";
   return jget("data/branches.json").then(function(b){BR=b}).catch(function(){}).then(function(){loadFavsPD();after()});
-}).catch(function(){});
+}).catch(function(){DATA_STATUS="error";render()});
 drawStores();render();drawMine();drawLists();initProfile();drawBell();drawSav();drawAd();
 </script>
 </body>
