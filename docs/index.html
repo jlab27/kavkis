@@ -27,7 +27,8 @@ summary::-webkit-details-marker{display:none}
 .nm{flex:1;min-width:0}
 .nm b{display:block;font-weight:400}
 .nm span{color:var(--mute);font-size:14px}
-.ph{width:52px;height:52px;border-radius:10px;background:var(--beige);display:flex;align-items:center;justify-content:center;font-size:28px;overflow:hidden;flex:none}
+.ph{width:52px;height:52px;border:0;padding:0;border-radius:10px;background:var(--beige);display:flex;align-items:center;justify-content:center;font-size:28px;overflow:hidden;flex:none;cursor:pointer}
+.ph img{width:100%;height:100%;object-fit:cover}
 .tag{background:var(--orange);color:#fff;font:400 20px var(--disp);padding:4px 10px;border-radius:14px 6px 6px 14px;white-space:nowrap}
 .tag i{font-style:normal;font-size:13px;margin-inline-start:2px}
 .pf{background:none;border:0;line-height:0;color:var(--heart);cursor:pointer;padding:6px 2px}
@@ -211,6 +212,7 @@ a.btn{text-decoration:none;display:inline-block}
 @media (prefers-reduced-motion:reduce){.rate i{animation:none}}
 .brs{width:calc(100% - 24px);margin:8px 12px;font:inherit;font-size:14px;padding:7px;border-radius:8px;border:1.5px solid #C9D9F0;background:#fff;color:var(--ink)}
 .rows>.note{padding:0 12px 8px;margin:0}
+.pdg{width:min(560px,calc(100% - 24px));max-height:85vh;border:0;border-radius:18px;padding:0;color:var(--ink);background:var(--card);box-shadow:0 18px 70px #10223b55}.pdg::backdrop{background:#10223b88}.pdg-inner{position:relative;padding:22px;overflow:auto;max-height:85vh}.pdg-close{position:absolute;top:10px;inset-inline-end:12px;border:0;background:transparent;font-size:28px;color:var(--mute);cursor:pointer}.pdg h2{margin:0 38px 6px 0;font-size:21px}.pdg .product-code{color:var(--mute);font-size:13px;margin-bottom:16px}.pdg .price-list{display:grid;gap:7px}.pdg .price-line{display:flex;justify-content:space-between;padding:10px 12px;background:var(--beige);border-radius:10px}.pdg .price-line.best{background:#e4f4e9;color:#165d31;font-weight:700}.ptitle{border:0;background:transparent;color:inherit;text-align:start;font:inherit;padding:0;cursor:pointer}.ptitle:hover{text-decoration:underline}.br-search{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;color:var(--ink);margin:6px 0}.export-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.export-actions .btn{padding:8px 12px}
 :focus-visible{outline:3px solid var(--orange);outline-offset:2px}
 </style>
 </head>
@@ -223,6 +225,7 @@ a.btn{text-decoration:none;display:inline-block}
   <div class="panel" id="rcptPanel" hidden>
     <section class="rcpt"><h3>ייבוא קבלה</h3><p class="note">צלמו קבלה, או שלחו קבלה דיגיטלית (צילום מסך או PDF מהמייל או מהודעת SMS).</p>
       <label class="btn lbl">בחירת תמונה או קובץ<input type="file" id="rfile" accept="image/*,application/pdf" hidden></label>
+      <p class="note">הקריאה נעשית בדפדפן. עברו על הפריטים והמחירים לפני השמירה; ייתכן שתצטרכו לתקן טעויות.</p>
       <div id="rres"></div></section>
   </div>
   <div class="panel lpan" id="bellPanel" hidden><h3>התראות</h3><div id="bellList"></div></div>
@@ -261,6 +264,7 @@ a.btn{text-decoration:none;display:inline-block}
 </div>
 <div id="msg" class="note" role="status"></div>
 <div id="res"></div>
+<dialog id="productDialog" class="pdg" aria-labelledby="productName"><div class="pdg-inner"><button type="button" class="pdg-close" id="closeProduct" aria-label="סגירה">×</button><div id="productBody"></div></div></dialog>
 
 <details class="frame" id="minebox" open>
   <summary><span>המוצרים שלי</span><span class="cnt" id="pcnt">0</span></summary>
@@ -303,18 +307,21 @@ function save(){try{localStorage.setItem("pm-favs",JSON.stringify(favs));localSt
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function allP(){return PRODUCTS.concat(custom)}
 function fmt(n){return n.toFixed(2).replace(".",",")}
-function ph(p){return '<div class="ph" aria-hidden="true">🛒</div>'}
+function ph(p){var c=String(p.code||"");return '<button type="button" class="ph" data-detail-code="'+esc(c)+'"'+(/^\d{8,14}$/.test(c)?' data-bc="'+esc(c)+'"':'')+' aria-label="פרטי מוצר">🛒</button>'}
 function hs(on){return '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" fill="'+(on?"currentColor":"none")+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'}
 function sto(id){return STORES.filter(function(x){return x.id===id})[0]}
 function chip(s,attr,pressed){
   return '<button class="chip" '+attr+'="'+s.id+'"'+(pressed?' aria-pressed="true" aria-label="הסרת '+s.he+'"':'')+'>'+s.he+(pressed?'<span class="x">✕</span>':'')+'</button>';
 }
 var PROMOS={};
+function branchLabel(b){return (b.c?b.c+" · ":"")+b.n}
 function promoBlock(id){
   var s=sto(id),i=STORES.indexOf(s),real=!!(BR[id]&&BR[id].length),today=new Date().toISOString().slice(0,10),l=[],head="";
   function prod(c){return PRODUCTS.filter(function(q){return q.code===c})[0]}
   if(real){
-    head='<select class="brs" data-br="'+id+'" aria-label="בחירת סניף"><option value="">בחרו סניף</option>'+BR[id].map(function(b){return '<option value="'+esc(b.id)+'"'+(brs[id]===b.id?' selected':'')+'>'+esc((b.c?b.c+" · ":"")+b.n)+'</option>'}).join("")+'</select>';
+    var selected=BR[id].filter(function(b){return b.id===brs[id]})[0];
+    var opts=BR[id].map(function(b){return '<option value="'+esc(branchLabel(b))+'"></option>'}).join("");
+    head='<input class="br-search" type="search" list="branches-'+id+'" data-br-search="'+id+'" value="'+esc(selected?branchLabel(selected):"")+'" placeholder="חפשו סניף או עיר" aria-label="חיפוש סניף או עיר"><datalist id="branches-'+id+'">'+opts+'</datalist>';
     var d=PD[id]&&PD[id][brs[id]];
     if(!brs[id])head+='<p class="note">בחרו את הסניף שלכם כדי לראות את מבצעי היום.</p>';
     else if(!PD[id])head+='<p class="note">טוענים מבצעים…</p>';
@@ -337,19 +344,22 @@ function item(p,open,mine){
   rows.sort(function(a,b){return a.v-b.v});
   var on=pf.indexOf(p.code)>-1;
   var heart=mine?'<button class="pf x" data-code="'+p.code+'" aria-label="הסרה מהמועדפים">✕</button>':'<button class="pf" data-code="'+p.code+'" aria-label="מוצר מועדף">'+hs(on)+'</button>';
-  if(!rows.length)return '<details><summary>'+heart+ph(p)+'<div class="nm"><b>'+esc(p.he)+'</b></div><span class="note">'+(p.paid!=null?"שולם "+fmt(p.paid)+" ₪":"אין מחיר")+'</span></summary></details>';
+  if(!rows.length)return '<details><summary>'+heart+ph(p)+'<button type="button" class="nm ptitle" data-detail-code="'+esc(p.code)+'"><b>'+esc(p.he)+'</b></button><span class="note">'+(p.paid!=null?"שולם "+fmt(p.paid)+" ₪":"אין מחיר")+'</span></summary></details>';
   var best=rows[0],gain=rows[rows.length-1].v-best.v;
   var body=rows.map(function(r,i){
     return '<div class="row'+(i===0?" best":"")+'" style="--w:'+Math.round(r.v/rows[rows.length-1].v*100)+'%"><div class="s">'+r.s.he+(i===0?'<em class="badge">הכי זול</em>':'')+'</div><div class="p">'+fmt(r.v)+' ₪</div></div>';
   }).join("");
-  return '<details'+(open?' open':'')+'><summary>'+heart+ph(p)+'<div class="nm"><b>'+esc(p.he)+'</b><span>הכי זול ב'+best.s.he+'</span></div><div class="tag">'+fmt(best.v)+'<i>₪</i></div><span class="tri">▾</span></summary><div class="rows">'+body+
+  return '<details'+(open?' open':'')+'><summary>'+heart+ph(p)+'<button type="button" class="nm ptitle" data-detail-code="'+esc(p.code)+'"><b>'+esc(p.he)+'</b><span>הכי זול ב'+best.s.he+'</span></button><div class="tag">'+fmt(best.v)+'<i>₪</i></div><span class="tri">▾</span></summary><div class="rows">'+body+
     (gain>0?'<div class="row"><div class="s">חיסכון אפשרי</div><div class="p">'+fmt(gain)+' ₪</div></div>':'')+'</div></details>';
 }
 function render(){
   var q=$("q").value.trim().toLowerCase();
   if(!q){$("res").innerHTML="";return}
   if(!REAL){$("res").innerHTML='<div class="empty">'+(DATA_STATUS==="loading"?"טוענים את מחירי המוצרים. נסו שוב בעוד רגע.":"מחירי המוצרים לא נטענו. רעננו את הדף.")+'</div>';return}
-  var list=allP().filter(function(p){return p.code.indexOf(q)>-1||p.he.indexOf(q)>-1}).slice(0,30);
+  var list=allP().filter(function(p){return String(p.code||"").indexOf(q)>-1||String(p.he||"").toLowerCase().indexOf(q)>-1});
+  function rank(p){var n=String(p.he||"").trim().toLowerCase(),c=String(p.code||"");if(c===q)return 0;if(n===q)return 1;if(n.indexOf(q)===0)return 2;if(c.indexOf(q)===0)return 3;return 4}
+  list.sort(function(a,b){var d=rank(a)-rank(b);return d||String(a.he||"").localeCompare(String(b.he||""),"he")});
+  list=list.slice(0,30);
   $("res").innerHTML=list.length?list.map(function(p){return item(p,list.length===1)}).join(""):'<div class="empty">לא נמצא מוצר. בדקו את השם או הברקוד.</div>';
 }
 function drawMine(){
@@ -422,7 +432,7 @@ function drawLists(){
       l.items.map(function(it,ii){return '<label class="li'+(it.d?' done':'')+'"><input type="checkbox" data-lc="'+li+'-'+ii+'"'+(it.d?' checked':'')+'>'+ph(matchP(it.t)||{})+'<span>'+esc(it.t)+mc(it.t)+'</span><button class="idel" data-ix="'+li+'-'+ii+'" aria-label="מחיקת פריט">✕</button></label>'}).join("")+
       '<div class="newl"><input data-ln="'+li+'" list="dl" placeholder="הוספת פריט" aria-label="הוספת פריט"><button class="btn" data-la="'+li+'">הוספה</button></div>'+
       (fp.length?'<div class="qa">'+fp.map(function(p){return '<button class="chip" data-lq="'+li+'|'+esc(p.code)+'">+ '+esc(p.he)+'</button>'}).join("")+'</div>':'')+'<button class="btn lbl" data-lb="'+li+'">'+(l.b?'הסתרת החישוב':'סכום הסל')+'</button>'+(l.b?basketHtml(l,li):'')+(l.b&&l.items.length?'<button class="btn lbl alt" data-lfin="'+li+'">סיימתי קניות</button>':'')+(l.fin?finForm(l,li):'')+(l.done&&!l.fin?'<p class="note">✓ נרשמה קנייה בהיסטוריה.</p>':'')+
-      '</div></details>';
+      '<div class="export-actions"><button class="btn lbl alt" data-export-list="'+li+'">הורדה כתמונה</button><button class="btn lbl alt" data-print-list="'+li+'">שמירה כ‑PDF</button></div></div></details>';
   }).join("")+'<datalist id="dl">'+PRODUCTS.slice(0,300).map(function(p){return '<option value="'+esc(p.he)+'">'}).join("")+'</datalist>':'<p class="note">אין עדיין רשימות.</p>';
 }
 function addItem(li){
@@ -654,6 +664,8 @@ function panelClick(e){
   if(b=t.closest("[data-lb]")){var k=+b.getAttribute("data-lb");lists[k].b=!lists[k].b;save();drawLists();return}
   if(b=t.closest("[data-lp]")){x=b.getAttribute("data-lp").split("|");pickStore(+x[0],x[1]);return}
   if(b=t.closest("[data-lsh]")){x=b.getAttribute("data-lsh").split("|");shareList(+x[0],x[1]);return}
+  if(b=t.closest("[data-export-list]")){exportListImage(+b.getAttribute("data-export-list"));return}
+  if(b=t.closest("[data-print-list]")){printList(+b.getAttribute("data-print-list"));return}
   if(b=t.closest("[data-sh]")){e.preventDefault();x=+b.getAttribute("data-sh");lists[x].o=true;lists[x].sm=!lists[x].sm;save();drawLists();return}
   if(b=t.closest("[data-lall]")){x=+b.getAttribute("data-lall");lists[x].all=!lists[x].all;save();drawLists();return}
   if(b=t.closest("[data-lfin]")){x=+b.getAttribute("data-lfin");lists[x].fin=!lists[x].fin;lists[x].o=true;lists[x].fm="";save();drawLists();return}
@@ -684,30 +696,27 @@ document.addEventListener("toggle",function(e){
   if(i!==null&&lists[+i]){lists[+i].o=t.open;save()}
 },true);
 
-var sampleFn=null,found=[];
-try{if(window.claude&&claude.use)claude.use("sample").then(function(s){sampleFn=s}).catch(function(){})}catch(e){}
+var found=[],ocrWorker=null,pdfJsPromise=null,ocrScriptPromise=null;
 function rmsg(h){$("rres").innerHTML=h}
-var PROMPT="This is a supermarket receipt from Israel (a photo, a screenshot, or a digital receipt). Reply with JSON only, an object: {\"store\": store name in Hebrew, \"date\": \"YYYY-MM-DD\" or null, \"total\": total paid as a number or null, \"items\": [{\"name\": product name in Hebrew as printed, without codes, \"qty\": quantity as a number (1 if unknown), \"unit\": unit price or null, \"total\": total paid for the line after discounts or null, \"discount\": discount on the line as a number or null, \"category\": one of: בשר ודגים, מוצרי חלב, פירות וירקות, מכולת, משקאות, היגיינה, ניקיון הבית, אחר}]}. List only purchased products. Skip VAT, payment and store details.";
+function loadScript(src){return new Promise(function(resolve,reject){var s=document.createElement("script");s.src=src;s.onload=resolve;s.onerror=function(){reject(new Error("library load failed"))};document.head.appendChild(s)})}
+function getOcrWorker(){if(ocrWorker)return Promise.resolve(ocrWorker);if(!ocrScriptPromise)ocrScriptPromise=loadScript("https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js");return ocrScriptPromise.then(function(){return Tesseract.createWorker("heb+eng",1,{logger:function(m){if(m.status==="recognizing text")rmsg('<p class="note">קוראים את הקבלה… '+Math.round((m.progress||0)*100)+'%</p>')}})}).then(function(w){ocrWorker=w;return w})}
+function getPdfJs(){if(!pdfJsPromise)pdfJsPromise=loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js").then(function(){pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";return pdfjsLib});return pdfJsPromise}
+function filePages(f){if(f.type!=="application/pdf")return Promise.resolve([f]);return getPdfJs().then(function(pdf){return f.arrayBuffer().then(function(buf){return pdf.getDocument({data:buf}).promise})}).then(function(doc){var pages=[];for(var i=1;i<=Math.min(doc.numPages,3);i++)pages.push(doc.getPage(i));return Promise.all(pages).then(function(arr){return Promise.all(arr.map(function(page){var vp=page.getViewport({scale:1.8}),c=document.createElement("canvas");c.width=vp.width;c.height=vp.height;return page.render({canvasContext:c.getContext("2d"),viewport:vp}).promise.then(function(){return c})}))})})}
+function receiptCandidates(txt){return txt.split(/\n+/).map(function(line){return line.replace(/[|_]+/g," ").replace(/\s+/g," ").trim()}).filter(function(line){return /[\u0590-\u05ff]/.test(line)&&!/(מע.?מ|לתשלום|סה.?כ|אשראי|מזומן|עודף|קבלה|חשבונית|תודה)/.test(line)}).map(function(line){var m=line.match(/(\d{1,4}[.,]\d{2})\s*(?:₪)?\s*$/),price=m?parseFloat(m[1].replace(",",".")):null,name=(m?line.slice(0,m.index):line).replace(/[\d.,₪]+\s*$/g,"").trim();return{name:name,qty:1,total:price}}).filter(function(x){return x.name.length>1}).slice(0,60)}
 function rname(i){var el=document.querySelector('[data-rn="'+i+'"]');return(el?el.value:found[i].name).trim()}
 function storeFrom(n){n=n||"";var r=STORES.filter(function(s){return n.indexOf(s.he)>-1})[0];return r?r.id:""}
 function readReceipt(text,f){
-  if(!sampleFn){rmsg('<p class="note">קריאת קבלות תהיה זמינה בקרוב.</p>');return}
   rmsg('<p class="note">קוראים את הקבלה…</p>');
-  Promise.resolve(f&&sampleFn.limits?sampleFn.limits():{}).then(function(l){
-    if(!l||!l.images)throw{code:"images_unavailable"};
-    if(l.images.mediaTypes&&l.images.mediaTypes.indexOf(f.type)<0)throw{code:"type_unsupported"};
-    return sampleFn.json(PROMPT,{images:[f]});
-  }).then(function(o){
-    o=Array.isArray(o)?{items:o}:(o||{});
-    found=(o.items||[]).filter(function(x){return x&&typeof x.name==="string"&&x.name.trim()}).slice(0,60);
+  if(!f){rmsg('<p class="note">בחרו צילום או PDF.</p>');return}
+  getOcrWorker().then(function(worker){return filePages(f).then(function(pages){return pages.reduce(function(chain,page){return chain.then(function(acc){return worker.recognize(page).then(function(out){return acc+"\n"+out.data.text})})},Promise.resolve("")})})}).then(function(raw){
+    found=receiptCandidates(raw);
     if(!found.length){rmsg('<p class="note">לא נמצאו מוצרים בקבלה. נסו תמונה ברורה יותר.</p>');return}
-    var dt=/^\d{4}-\d{2}-\d{2}$/.test(o.date||"")?o.date:new Date().toISOString().slice(0,10),sid=storeFrom(o.store);
+    var dt=new Date().toISOString().slice(0,10),sid="";
     rmsg('<div class="rhd"><select id="rsid" aria-label="סופר"><option value="">בחרו סופר</option>'+STORES.map(function(s){return '<option value="'+s.id+'"'+(s.id===sid?' selected':'')+'>'+s.he+'</option>'}).join("")+'</select><input type="date" id="rdate" value="'+dt+'" aria-label="תאריך"></div>'+
       found.map(function(x,i){return '<label class="rl"><input type="checkbox" checked data-ri="'+i+'"><input type="text" class="rn" data-rn="'+i+'" value="'+esc(x.name.trim())+'" aria-label="שם מוצר"><input type="number" class="rq" min="1" data-rq="'+i+'" value="'+(+x.qty>0?+x.qty:1)+'" aria-label="כמות"><input type="number" class="rt" step="0.01" data-rt="'+i+'" value="'+(typeof x.total==="number"?x.total:"")+'" aria-label="סכום"></label>'}).join("")+
       '<p class="note">בדקו ותקנו לפני האישור.</p><button class="btn lbl" id="rbuy">שמירה כקנייה</button> <button class="btn lbl alt" id="rlist">הוספה לרשימה</button> <button class="btn lbl alt" id="rsave">שמירה במועדפים</button>');
   }).catch(function(e){
-    var c=e&&e.code;
-    rmsg('<p class="note">'+(c==="not_granted"?"לא אושר שימוש ב-Claude.":c==="rate_limited"?"יותר מדי בקשות. נסו שוב מאוחר יותר.":c==="images_unavailable"?"העלאת תמונות אינה זמינה כאן.":c==="type_unsupported"?"סוג הקובץ הזה לא נתמך כאן. שלחו צילום מסך של הקבלה.":"לא הצלחנו לקרוא את הקבלה. נסו תמונה ברורה יותר.")+'</p>');
+    rmsg('<p class="note">לא הצלחנו לפתוח או לקרוא את הקובץ. נסו תמונה חדה יותר או צילום מסך של ה‑PDF.</p>');
   });
 }
 function buyReceipt(){
@@ -778,7 +787,8 @@ function goHome(){
 }
 $("home").addEventListener("click",goHome);
 $("home").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();goHome()}});
-var BR={},PD={},REAL=false,DATA_STATUS="loading";
+var BR={},PD={},REAL=false,DATA_STATUS="loading",IMG={},imgBusy=0;
+try{IMG=JSON.parse(localStorage.getItem("pm-img-verified-v1")||"{}")}catch(e){}
 function jget(u){return fetch(u).then(function(r){if(!r.ok)throw new Error(u);return r.json()})}
 function applyPD(id){var l=PD[id]&&PD[id][brs[id]];PROMOS[id]=(l||[]).map(function(x){return[x[0],x[1]]})}
 function loadPD(id){
@@ -786,10 +796,62 @@ function loadPD(id){
   jget("data/promos/"+id+".json").then(function(d){PD[id]=d;applyPD(id);drawStores();drawBell()}).catch(function(){PD[id]={};drawStores()});
 }
 function loadFavsPD(){favs.forEach(loadPD)}
+function normPhotoName(t){return String(t||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9\u0590-\u05ff]+/g," ").trim()}
+function verifiedPhoto(code,product,data){
+  var x=data&&data.product;if(!x||String(x.code||"").replace(/^0+/,"")!==String(code||"").replace(/^0+/,""))return "";
+  var expected=normPhotoName(product&&product.he),tokens=expected.split(/\s+/).filter(function(t){return t.length>1});
+  if(tokens.length<2)return "";
+  var names=[x.product_name_he,x.product_name,x.product_name_en,x.generic_name_he,x.generic_name];
+  var match=names.some(function(n){var words=normPhotoName(n).split(/\s+/);return words.length>1&&tokens.every(function(t){return words.indexOf(t)>-1})});
+  return match?(x.image_front_small_url||""):"";
+}
+function loadImgs(){
+  if(!REAL||imgBusy>=6)return;
+  document.querySelectorAll(".ph[data-bc]").forEach(function(el){
+    var c=el.getAttribute("data-bc");if(!c)return;
+    if(Object.prototype.hasOwnProperty.call(IMG,c)){if(IMG[c])el.innerHTML='<img src="'+esc(IMG[c])+'" alt="">';el.removeAttribute("data-bc");return}
+    if(imgBusy>=6)return;imgBusy++;
+    fetch("https://world.openfoodfacts.org/api/v2/product/"+encodeURIComponent(c)+".json?fields=code,product_name_he,product_name,product_name_en,generic_name_he,generic_name,image_front_small_url").then(function(r){return r.json()}).then(function(d){
+      var p=PRODUCTS.filter(function(x){return String(x.code)===String(c)})[0],u=verifiedPhoto(c,p,d);IMG[c]=u;
+      if(u&&el.isConnected)el.innerHTML='<img src="'+esc(u)+'" alt="">';
+      el.removeAttribute("data-bc");try{localStorage.setItem("pm-img-verified-v1",JSON.stringify(IMG))}catch(e){}
+    }).catch(function(){el.removeAttribute("data-bc")}).then(function(){imgBusy--});
+  });
+}
+setInterval(loadImgs,1500);
 $("stores").addEventListener("change",function(e){
-  var b=e.target.closest("[data-br]");
-  if(b){var id=b.getAttribute("data-br");brs[id]=b.value;save();if(PD[id])applyPD(id);else loadPD(id);drawStores();drawBell()}
+  var search=e.target.closest("[data-br-search]");
+  if(search){
+    var id=search.getAttribute("data-br-search"),value=search.value.trim().toLowerCase();
+    var branch=value?BR[id].filter(function(b){return branchLabel(b).toLowerCase()===value})[0]:null;
+    if(value&&!branch){search.setCustomValidity("בחרו סניף מהרשימה שמופיעה אחרי ההקלדה.");search.reportValidity();return}
+    search.setCustomValidity("");brs[id]=branch?branch.id:"";save();if(PD[id])applyPD(id);else if(branch)loadPD(id);drawStores();drawBell();return;
+  }
 });
+function showProduct(code){
+  var p=allP().filter(function(x){return String(x.code)===String(code)})[0];if(!p)return;
+  var rows=STORES.map(function(store,i){return{store:store,price:p.p&&p.p[i]}}).filter(function(x){return x.price!=null}).sort(function(a,b){return a.price-b.price});
+  var cheapest=rows.length?rows[0].price:null;
+  $("productBody").innerHTML='<h2 id="productName">'+esc(p.he||"מוצר")+'</h2><div class="product-code">ברקוד: '+esc(p.code||"—")+'</div>'+(rows.length?'<h3>מחיר לפי רשת</h3><div class="price-list">'+rows.map(function(x){return '<div class="price-line'+(x.price===cheapest?' best':'')+'"><span>'+esc(x.store.he)+(x.price===cheapest?' · הכי זול':'')+'</span><b>'+fmt(x.price)+' ₪</b></div>'}).join("")+'</div>':'<p class="note">אין מחיר זמין למוצר הזה.</p>')+'<div class="export-actions"><button class="btn lbl alt" data-export-product="'+esc(p.code)+'">הורדה כתמונה</button><button class="btn lbl alt" data-print-product="'+esc(p.code)+'">שמירה כ‑PDF</button></div>';
+  var d=$("productDialog");if(d.showModal)d.showModal();else d.setAttribute("open","");
+}
+function exportLines(title,lines,filename){
+  var c=document.createElement("canvas"),ctx=c.getContext("2d"),w=900,pad=54,lineH=48;
+  ctx.font="30px Arial";var wrapped=[];lines.forEach(function(t){var words=String(t).split(/\s+/),line="";words.forEach(function(word){var test=line?line+" "+word:word;if(ctx.measureText(test).width>w-pad*2){if(line)wrapped.push(line);line=word}else line=test});if(line)wrapped.push(line)});
+  c.width=w;c.height=pad*2+lineH*(wrapped.length+2);ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);ctx.direction="rtl";ctx.textAlign="right";ctx.fillStyle="#14284B";ctx.font="bold 38px Arial";ctx.fillText(title,w-pad,pad+34);ctx.font="30px Arial";wrapped.forEach(function(t,i){ctx.fillText(t,w-pad,pad+100+i*lineH)});
+  c.toBlob(function(blob){if(!blob)return;var a=document.createElement("a"),url=URL.createObjectURL(blob);a.href=url;a.download=filename.replace(/[\\/:*?"<>|]/g,"_")+".png";a.click();setTimeout(function(){URL.revokeObjectURL(url)},1000)},"image/png");
+}
+function printLines(title,lines){var win=window.open("","_blank");if(!win){alert("Autorisez l’ouverture de la fenêtre pour enregistrer le PDF.");return}win.document.open();win.document.write('<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8"><title>'+esc(title)+'</title><style>body{font:18px Arial,sans-serif;color:#14284b;margin:36px}h1{font-size:26px;border-bottom:2px solid #ddd;padding-bottom:12px}li{padding:8px 0;border-bottom:1px solid #eee}@media print{button{display:none}}</style><h1>'+esc(title)+'</h1><ul>'+lines.map(function(x){return '<li>'+esc(x)+'</li>'}).join("")+'</ul><button onclick="window.print()">שמירה כ‑PDF</button><script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></html>');win.document.close()}
+function productLines(code){var p=allP().filter(function(x){return String(x.code)===String(code)})[0];if(!p)return null;var rows=STORES.map(function(s,i){return{s:s.he,v:p.p&&p.p[i]}}).filter(function(x){return x.v!=null}).sort(function(a,b){return a.v-b.v});return{title:p.he||"מוצר",lines:["ברקוד: "+(p.code||"—")].concat(rows.map(function(x){return x.s+" — "+fmt(x.v)+" ₪"}))}}
+function exportProduct(code){var x=productLines(code);if(x)exportLines(x.title,x.lines,"Kavkis-"+x.title)}
+function printProduct(code){var x=productLines(code);if(x)printLines(x.title,x.lines)}
+function listLines(i){var l=lists[i];if(!l)return null;var lines=l.items.map(function(it){var p=matchP(it.t),b=p&&best(p);return(it.d?"✓ ":"□ ")+it.t+(b?" — "+b.s.he+" "+fmt(b.v)+" ₪":"")});var known=l.items.map(function(it){return matchP(it.t)}).filter(Boolean);if(known.length){var ids=(l.all||!favs.length)?STORES.map(function(s){return s.id}):favs;lines.push(" ");lines.push("מחיר הסל לפי רשת:");ids.forEach(function(id){var s=sto(id),i=STORES.indexOf(s),sum=0,n=0;known.forEach(function(p){if(p.p[i]!=null)sum+=p.p[i];else n++});lines.push(s.he+" — "+fmt(sum)+" ₪"+(n?" (חסרים "+n+" מחירים)":""))})}return{title:l.name,lines:lines}}
+function exportListImage(i){var x=listLines(i);if(x)exportLines(x.title,x.lines,"Kavkis-"+x.title)}
+function printList(i){var x=listLines(i);if(x)printLines(x.title,x.lines)}
+document.addEventListener("click",function(e){var b=e.target.closest("[data-detail-code]");if(b){e.preventDefault();e.stopPropagation();showProduct(b.getAttribute("data-detail-code"))}});
+document.addEventListener("click",function(e){var b=e.target.closest("[data-export-product]");if(b)exportProduct(b.getAttribute("data-export-product"));b=e.target.closest("[data-print-product]");if(b)printProduct(b.getAttribute("data-print-product"))});
+$("closeProduct").addEventListener("click",function(){$("productDialog").close()});
+$("productDialog").addEventListener("click",function(e){if(e.target===$("productDialog"))$("productDialog").close()});
 jget("data/products.json").then(function(a){
   if(!a||!a.length)throw new Error("empty product list");
   PRODUCTS=a;PROMOS={};REAL=true;DATA_STATUS="ready";
