@@ -1,0 +1,148 @@
+"""Build Kavkis data from retailers' published PriceFull files.
+
+Only publish complete, recent results. Raw files stay outside the repository.
+"""
+import collections
+from concurrent.futures import ThreadPoolExecutor
+import datetime as dt
+import gzip
+import json
+import re
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+import io
+import tempfile
+from pathlib import Path
+
+import israeli_prices as ilp
+
+CHAINS = {
+    "shufersal": "shufersal", "rami": "rami-levy", "victory": "victory",
+    "yohananof": "yochananof", "osher": "osher-ad", "tivtaam": "tiv-taam",
+}
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT.parent / "kavkis-price-cache"
+OUT = ROOT / "docs" / "data"
+
+
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    temp.replace(path)
+
+
+def xml_root(data):
+    if data[:2] == b"\x1f\x8b":
+        data = gzip.decompress(data)
+    elif data[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            data = archive.read(next(n for n in archive.namelist() if n.lower().endswith(".xml")))
+    return ET.fromstring(data)
+
+
+def fields(node):
+    return {child.tag.rsplit("}", 1)[-1].lower(): (child.text or "").strip() for child in node}
+
+
+def latest_files(chain, kind, today):
+    latest = {}
+    for ref in ilp.list_files(chain, file_type=kind):
+        if not ref.store_id or not ref.published_at or not (today - dt.timedelta(days=2) <= ref.published_at.date() <= today):
+            continue
+        sid = ref.store_id.lstrip("0") or "0"
+        if sid not in latest or ref.published_at > latest[sid].published_at:
+            latest[sid] = ref
+    return latest
+
+
+def read_ref(key, ref):
+    path = CACHE / key / ref.name
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = ilp.download(ref)
+        xml_root(data)  # Reject incomplete downloads before caching.
+        path.write_bytes(data)
+    return xml_root(path.read_bytes())
+
+
+def main():
+    today = dt.date.today()
+    prices = collections.defaultdict(dict)
+    names = collections.defaultdict(collections.Counter)
+    branches, sources = {}, {}
+    stage_dir = tempfile.TemporaryDirectory(prefix="kavkis-stage-", dir=ROOT.parent)
+    staging = Path(stage_dir.name)
+    for key, chain in CHAINS.items():
+        print("Lecture", chain, flush=True)
+        refs = latest_files(chain, ilp.FileType.PRICE_FULL, today)
+        if not refs:
+            raise RuntimeError(f"Aucun catalogue récent pour {chain}. Publication annulée.")
+        store_list = ilp.get_stores(chain)
+        known = {}
+        for store in store_list.stores:
+            sid = store.store_id.lstrip("0") or "0"
+            known[sid] = {"id": sid, "n": store.name or sid, "c": store.city or ""}
+        used = []
+        def read_entry(entry):
+            sid, ref = entry
+            return sid, ref, read_ref(key, ref)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+          for sid, ref, root in pool.map(read_entry, sorted(refs.items())):
+            header = fields(root)
+            actual_sid = (header.get("storeid") or sid).lstrip("0") or "0"
+            if actual_sid != sid:
+                raise RuntimeError(f"Identifiant de magasin incohérent pour {chain}: {sid}/{actual_sid}")
+            rows = {}
+            for node in root.iter():
+                f = fields(node)
+                code = f.get("itemcode", "")
+                if not re.fullmatch(r"\d{8,14}", code) or f.get("bisweighted", "0").lower() in ("1", "true"):
+                    continue
+                name = f.get("itemname", "")
+                try:
+                    price = float(f.get("itemprice", ""))
+                except ValueError:
+                    continue
+                if not name or not 0 < price < 100000:
+                    continue
+                rows[code] = round(price, 2)
+                names[code][name] += 1
+            if not rows:
+                raise RuntimeError(f"Catalogue vide pour {chain}/{sid}. Publication annulée.")
+            for code, price in rows.items():
+                prices[code].setdefault(key, []).append(price)
+            write_json(staging / "prices" / key / (sid + ".json"),
+                       {"updated": ref.published_at.isoformat(timespec="minutes"), "prices": rows})
+            known.setdefault(sid, {"id": sid, "n": sid, "c": ""})
+            used.append(ref.published_at.isoformat(timespec="minutes"))
+        branches[key] = sorted(known.values(), key=lambda b: (b["c"], b["n"]))
+        sources[key] = {"oldest": min(used), "newest": max(used), "stores": len(used)}
+        print(chain, len(used), "magasins", flush=True)
+    products = []
+    for code, by_chain in prices.items():
+        values = []
+        for key in CHAINS:
+            v = sorted(by_chain.get(key, []))
+            values.append(v[(len(v) - 1) // 2] if v else None)
+        products.append({"code": code, "he": names[code].most_common(1)[0][0], "p": values})
+    products.sort(key=lambda p: p["he"])
+    write_json(staging / "products.json", products)
+    write_json(staging / "branches.json", branches)
+    write_json(staging / "meta.json", {"updated": today.isoformat(), "products": len(products), "sources": sources})
+    # Never carry promotions from a previous download into a new snapshot.
+    for key in CHAINS:
+        write_json(staging / "promos" / (key + ".json"), {})
+    # Copy only after every chain has produced valid data.
+    import shutil
+    for path in staging.rglob("*.json"):
+        dest = OUT / path.relative_to(staging)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, dest)
+    print("Produits publiables", len(products), flush=True)
+    stage_dir.cleanup()
+
+
+if __name__ == "__main__":
+    main()

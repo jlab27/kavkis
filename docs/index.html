@@ -274,7 +274,7 @@ a.btn{text-decoration:none;display:inline-block}
 
 
 
-<div class="warn">המחירים לפי קבצי שקיפות המחירים שמפרסמות הרשתות, ועשויים להשתנות בין סניפים. תמונות: Open Food Facts (CC BY-SA).</div>
+<div class="warn" id="priceNotice">המחירים לפי קבצי שקיפות המחירים שמפרסמות הרשתות, ועשויים להשתנות בין סניפים. תמונות: Open Food Facts (CC BY-SA).</div>
 </main>
 
 <div id="cam">
@@ -790,9 +790,25 @@ function goHome(){
 }
 $("home").addEventListener("click",goHome);
 $("home").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();goHome()}});
-var BR={},PD={},REAL=false,DATA_STATUS="loading",IMG={},imgBusy=0;
+var BR={},PD={},REAL=false,DATA_STATUS="loading",IMG={},imgBusy=0,DATA_META={},BASE_PRICES=[],BR_PRICE_CACHE={};
 try{IMG=JSON.parse(localStorage.getItem("pm-img-verified-v1")||"{}")}catch(e){}
 function jget(u){return fetch(u).then(function(r){if(!r.ok)throw new Error(u);return r.json()})}
+function setBranchPrices(id, values){
+  var i=STORES.findIndex(function(s){return s.id===id});if(i<0)return;
+  PRODUCTS.forEach(function(p,k){p.p[i]=values===undefined?BASE_PRICES[k][i]:(values&&Object.prototype.hasOwnProperty.call(values,p.code)?values[p.code]:null)});
+  render();drawMine();drawLists();drawSav();drawBell();
+}
+function loadBranchPrices(id){
+  if(!DATA_META.sources)return;
+  var sid=brs[id]||"";
+  if(!sid){setBranchPrices(id,undefined);return}
+  var key=id+"/"+sid;
+  if(BR_PRICE_CACHE[key]){setBranchPrices(id,BR_PRICE_CACHE[key].prices);return}
+  setBranchPrices(id,null);
+  jget("data/prices/"+id+"/"+encodeURIComponent(sid)+".json").then(function(values){
+    BR_PRICE_CACHE[key]=values;if(brs[id]===sid)setBranchPrices(id,values.prices);
+  }).catch(function(){if(brs[id]===sid)setBranchPrices(id,null)});
+}
 function applyPD(id){var l=PD[id]&&PD[id][brs[id]];PROMOS[id]=(l||[]).map(function(x){return[x[0],x[1]]})}
 function loadPD(id){
   if(PD[id]||!(BR[id]&&BR[id].length))return;
@@ -828,7 +844,7 @@ $("stores").addEventListener("change",function(e){
     var id=search.getAttribute("data-br-search"),value=search.value.trim().toLowerCase();
     var branch=value?BR[id].filter(function(b){return branchLabel(b).toLowerCase()===value})[0]:null;
     if(value&&!branch){search.setCustomValidity("בחרו סניף מהרשימה שמופיעה אחרי ההקלדה.");search.reportValidity();return}
-    search.setCustomValidity("");brs[id]=branch?branch.id:"";save();if(PD[id])applyPD(id);else if(branch)loadPD(id);drawStores();drawBell();return;
+    search.setCustomValidity("");brs[id]=branch?branch.id:"";save();loadBranchPrices(id);if(PD[id])applyPD(id);else if(branch)loadPD(id);drawStores();drawBell();return;
   }
 });
 function showProduct(code){
@@ -857,8 +873,14 @@ $("closeProduct").addEventListener("click",function(){$("productDialog").close()
 $("productDialog").addEventListener("click",function(e){if(e.target===$("productDialog"))$("productDialog").close()});
 jget("data/products.json").then(function(a){
   if(!a||!a.length)throw new Error("empty product list");
-  PRODUCTS=a;PROMOS={};REAL=true;DATA_STATUS="ready";
-  return jget("data/branches.json").then(function(b){BR=b}).catch(function(){}).then(function(){loadFavsPD();after()});
+  PRODUCTS=a;BASE_PRICES=a.map(function(p){return p.p.slice()});PROMOS={};REAL=true;DATA_STATUS="ready";
+  return Promise.all([jget("data/branches.json").then(function(b){BR=b}).catch(function(){}),jget("data/meta.json").then(function(m){DATA_META=m}).catch(function(){})]).then(function(){
+    if(DATA_META.sources){
+      $("priceNotice").textContent="נתוני הרשתות מ־"+DATA_META.updated+". לאחר בחירת סניף מוצגים מחיריו. ללא בחירת סניף מוצג מחיר חציוני ברשת. המחיר בקופה עשוי להשתנות.";
+      STORES.forEach(function(s){if(brs[s.id])loadBranchPrices(s.id)});
+    }else $("priceNotice").textContent="מחיר חציוני ברשת לפי הנתונים שפורסמו. המחירים עשויים להשתנות בין סניפים.";
+    loadFavsPD();after()
+  });
 }).catch(function(){DATA_STATUS="error";render()});
 drawStores();render();drawMine();drawLists();initProfile();drawBell();drawSav();drawAd();
 </script>
