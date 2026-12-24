@@ -18,6 +18,7 @@ from pathlib import Path
 
 import israeli_prices as ilp
 from israeli_prices.gtin import is_valid_gtin
+from israeli_prices.core.http import HttpClient
 
 CHAINS = {
     "shufersal": "shufersal", "rami": "rami-levy", "victory": "victory",
@@ -26,6 +27,7 @@ CHAINS = {
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT.parent / "kavkis-price-cache"
 OUT = ROOT / "docs" / "data"
+DOWNLOAD_HTTP = HttpClient(timeout=12, retries=1)
 
 
 def bounded_map(function, entries):
@@ -78,7 +80,7 @@ def read_ref(key, ref, attempts=3):
         path.parent.mkdir(parents=True, exist_ok=True)
         for attempt in range(attempts):
             try:
-                data = ilp.download(ref)
+                data = ilp.get_adapter(ref.chain, client=DOWNLOAD_HTTP).download(ref)
                 root = xml_root(data)  # Reject incomplete downloads before caching.
                 break
             except Exception:
