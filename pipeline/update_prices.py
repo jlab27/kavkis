@@ -24,7 +24,11 @@ from israeli_prices.core.http import HttpClient
 CHAINS = {
     "shufersal": "shufersal", "rami": "rami-levy", "victory": "victory",
     "yohananof": "yochananof", "osher": "osher-ad", "tivtaam": "tiv-taam",
+    "carrefour": "carrefour", "hatzi": "hatzi-hinam",
+    "keshet": "keshet-teamim", "fresh": "fresh-market",
+    "mahsanei": "mahsanei-hashuk", "superpharm": "super-pharm",
 }
+REQUIRED = {"shufersal", "rami", "victory", "yohananof", "osher", "tivtaam"}
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT.parent / "kavkis-price-cache"
 OUT = ROOT / "docs" / "data"
@@ -161,17 +165,29 @@ def main():
     staging = Path(stage_dir.name)
     for key, chain in CHAINS.items():
         print("Lecture", chain, flush=True)
-        refs = latest_files(chain, ilp.FileType.PRICE_FULL, today)
+        try:
+            refs = latest_files(chain, ilp.FileType.PRICE_FULL, today)
+        except Exception as exc:
+            if key in REQUIRED:
+                raise
+            print("Enseigne indisponible", chain, type(exc).__name__, flush=True)
+            branches[key] = []
+            continue
         if not refs:
-            raise RuntimeError(f"Aucun catalogue récent pour {chain}. Publication annulée.")
+            if key in REQUIRED:
+                raise RuntimeError(f"Aucun catalogue récent pour {chain}. Publication annulée.")
+            print("Aucun catalogue récent", chain, flush=True)
+            branches[key] = []
+            continue
         known = {b["id"]: b for b in previous_branches.get(key, [])}
         try:
             store_list = ilp.get_stores(chain)
             for store in store_list.stores:
                 sid = store.store_id.lstrip("0") or "0"
                 known[sid] = {"id": sid, "n": store.name or sid, "c": store.city or ""}
-        except (ilp.FileNotFound, ilp.PortalError):
-            print("Liste des magasins indisponible, utilisation des noms précédents.", flush=True)
+        except Exception as exc:
+            print("Liste des magasins indisponible, utilisation des noms précédents.",
+                  chain, type(exc).__name__, flush=True)
         used = []
         available = set()
         def read_entry(entry):
@@ -218,7 +234,10 @@ def main():
             used.append(ref.published_at.isoformat(timespec="minutes"))
             available.add(sid)
         if not used:
-            raise RuntimeError(f"Aucun catalogue lisible pour {chain}. Publication annulée.")
+            if key in REQUIRED:
+                raise RuntimeError(f"Aucun catalogue lisible pour {chain}. Publication annulée.")
+            branches[key] = []
+            continue
         branches[key] = sorted((b for sid, b in known.items() if sid in available), key=lambda b: (b["c"], b["n"]))
         sources[key] = {"oldest": min(used), "newest": max(used), "stores": len(used)}
         print(chain, len(used), "magasins", flush=True)

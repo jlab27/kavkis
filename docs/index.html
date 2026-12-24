@@ -215,6 +215,7 @@ a.btn{text-decoration:none;display:inline-block}
 .pdg{width:min(560px,calc(100% - 24px));max-height:85vh;border:0;border-radius:18px;padding:0;color:var(--ink);background:var(--card);box-shadow:0 18px 70px #10223b55}.pdg::backdrop{background:#10223b88}.pdg-inner{position:relative;padding:22px;overflow:auto;max-height:85vh}.pdg-close{position:absolute;top:10px;inset-inline-end:12px;border:0;background:transparent;font-size:28px;color:var(--mute);cursor:pointer}.pdg h2{margin:0 38px 6px 0;font-size:21px}.pdg .product-code{color:var(--mute);font-size:13px;margin-bottom:16px}.pdg .price-list{display:grid;gap:7px}.pdg .price-line{display:flex;justify-content:space-between;padding:10px 12px;background:var(--beige);border-radius:10px}.pdg .price-line.best{background:#e4f4e9;color:#165d31;font-weight:700}.ptitle{border:0;background:transparent;color:inherit;text-align:start;font:inherit;padding:0;cursor:pointer}.ptitle:hover{text-decoration:underline}.br-search{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;color:var(--ink);margin:6px 0}.export-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.export-actions .btn{padding:8px 12px}
 :focus-visible{outline:3px solid var(--orange);outline-offset:2px}
 </style>
+<style>.product-photo{display:flex;align-items:center;gap:12px;margin-bottom:12px}.product-photo .ph{width:96px;height:96px}.photo-credit{font-size:12px;color:var(--mute)}</style>
 </head>
 <body>
 <main data-v="home">
@@ -289,7 +290,13 @@ var STORES=[
  {id:"victory",fr:"Victory",he:"ויקטורי"},
  {id:"yohananof",fr:"Yohananof",he:"יוחננוף"},
  {id:"osher",fr:"Osher Ad",he:"אושר עד"},
- {id:"tivtaam",fr:"Tiv Taam",he:"טיב טעם"}
+ {id:"tivtaam",fr:"Tiv Taam",he:"טיב טעם"},
+ {id:"carrefour",fr:"Carrefour",he:"קרפור"},
+ {id:"hatzi",fr:"Hatzi Hinam",he:"חצי חינם"},
+ {id:"keshet",fr:"Keshet Teamim",he:"קשת טעמים"},
+ {id:"fresh",fr:"Fresh Market",he:"פרש מרקט"},
+ {id:"mahsanei",fr:"Mahsanei HaShuk",he:"מחסני השוק"},
+ {id:"superpharm",fr:"Super-Pharm",he:"סופר-פארם"}
 ];
 var PRODUCTS=[];
 var favs=[],pf=[],custom=[],lists=[],sav=[],hist=[],brs={},prof={},seen=[],$=function(i){return document.getElementById(i)};
@@ -818,29 +825,7 @@ function loadPD(id){
   jget("data/promos/"+id+".json").then(function(d){PD[id]=d;applyPD(id);drawStores();drawBell()}).catch(function(){PD[id]={};drawStores()});
 }
 function loadFavsPD(){favs.forEach(loadPD)}
-function normPhotoName(t){return String(t||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9\u0590-\u05ff]+/g," ").trim()}
-function verifiedPhoto(code,product,data){
-  var x=data&&data.product;if(!x||String(x.code||"").replace(/^0+/,"")!==String(code||"").replace(/^0+/,""))return "";
-  var expected=normPhotoName(product&&product.he),tokens=expected.split(/\s+/).filter(function(t){return t.length>1});
-  if(tokens.length<2)return "";
-  var names=[x.product_name_he,x.product_name,x.product_name_en,x.generic_name_he,x.generic_name];
-  var match=names.some(function(n){var words=normPhotoName(n).split(/\s+/);return words.length>1&&tokens.every(function(t){return words.indexOf(t)>-1})});
-  return match?(x.image_front_small_url||""):"";
-}
-function loadImgs(){
-  if(!REAL||imgBusy>=6)return;
-  document.querySelectorAll(".ph[data-bc]").forEach(function(el){
-    var c=el.getAttribute("data-bc");if(!c)return;
-    if(Object.prototype.hasOwnProperty.call(IMG,c)){if(IMG[c])el.innerHTML='<img src="'+esc(IMG[c])+'" alt="">';el.removeAttribute("data-bc");return}
-    if(imgBusy>=6)return;imgBusy++;
-    fetch("https://world.openfoodfacts.org/api/v2/product/"+encodeURIComponent(c)+".json?fields=code,product_name_he,product_name,product_name_en,generic_name_he,generic_name,image_front_small_url").then(function(r){return r.json()}).then(function(d){
-      var p=PRODUCTS.filter(function(x){return String(x.code)===String(c)})[0],u=verifiedPhoto(c,p,d);IMG[c]=u;
-      if(u&&el.isConnected)el.innerHTML='<img src="'+esc(u)+'" alt="">';
-      el.removeAttribute("data-bc");try{localStorage.setItem("pm-img-verified-v1",JSON.stringify(IMG))}catch(e){}
-    }).catch(function(){el.removeAttribute("data-bc")}).then(function(){imgBusy--});
-  });
-}
-setInterval(loadImgs,1500);
+
 $("stores").addEventListener("change",function(e){
   var search=e.target.closest("[data-br-search]");
   if(search){
@@ -855,6 +840,13 @@ function showProduct(code){
   var rows=STORES.map(function(store,i){return{store:store,price:p.p&&p.p[i]}}).filter(function(x){return x.price!=null}).sort(function(a,b){return a.price-b.price});
   var cheapest=rows.length?rows[0].price:null;
   $("productBody").innerHTML='<h2 id="productName">'+esc(p.he||"מוצר")+'</h2><div class="product-code">ברקוד: '+esc(p.code||"—")+'</div>'+(rows.length?'<h3>מחיר לפי רשת</h3><div class="price-list">'+rows.map(function(x){return '<div class="price-line'+(x.price===cheapest?' best':'')+'"><span>'+esc(x.store.he)+(x.price===cheapest?' · הכי זול':'')+'</span><b>'+fmt(x.price)+' ₪</b></div>'}).join("")+'</div>':'<p class="note">אין מחיר זמין למוצר הזה.</p>')+'<div class="export-actions"><button class="btn lbl alt" data-export-product="'+esc(p.code)+'">הורדה כתמונה</button><button class="btn lbl alt" data-print-product="'+esc(p.code)+'">שמירה כ‑PDF</button></div>';
+  var photo=document.createElement("div");photo.className="product-photo";
+  var thumb=document.createElement("span");thumb.className="ph";
+  if(/^\d{8,14}$/.test(String(p.code)))thumb.dataset.bc=String(p.code);
+  thumb.textContent="🛒";photo.appendChild(thumb);
+  var credit=document.createElement("a");credit.className="photo-credit";credit.hidden=true;
+  credit.target="_blank";credit.rel="noopener";photo.appendChild(credit);
+  $("productBody").prepend(photo);
   var d=$("productDialog");if(d.showModal)d.showModal();else d.setAttribute("open","");
 }
 function exportLines(title,lines,filename){
@@ -953,5 +945,6 @@ main[data-v="home"] .backb{display:none}
   h.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" ")go("home")});
 })();
 </script>
+<script src="photos.js"></script>
 </body>
 </html>
