@@ -16,6 +16,7 @@ import tempfile
 from pathlib import Path
 
 import israeli_prices as ilp
+from israeli_prices.gtin import is_valid_gtin
 
 CHAINS = {
     "shufersal": "shufersal", "rami": "rami-levy", "victory": "victory",
@@ -139,7 +140,8 @@ def main():
                     continue
                 f = fields(node)
                 code = f.get("itemcode", "")
-                if not re.fullmatch(r"\d{8,14}", code) or f.get("bisweighted", "0").lower() in ("1", "true"):
+                if (not is_valid_gtin(code) or f.get("itemtype") == "0"
+                    or f.get("bisweighted", "0").lower() in ("1", "true")):
                     continue
                 name = f.get("itemname", "")
                 try:
