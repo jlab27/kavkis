@@ -1,12 +1,14 @@
 // Product photographs are matched by barcode and product description.
 (() => {
-  const KEY = "kavkis-photo-matches-v2", DAY = 86400000;
+  const KEY = "kavkis-photo-matches-v3", DAY = 86400000;
   const sources = [
     ["world.openfoodfacts.org", "Open Food Facts"],
     ["world.openbeautyfacts.org", "Open Beauty Facts"],
     ["world.openproductsfacts.org", "Open Products Facts"]
   ];
   let cache = {}, busy = false, nextRequest = 0;
+  let retailerLinks = {};
+  fetch("data/photo-links.json").then(r => r.ok ? r.json() : {}).then(d => { retailerLinks = d; }).catch(() => {});
   const pending = new Set(), products = new Map();
   try { cache = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (_) {}
   const norm = s => String(s || "").normalize("NFKD").toLowerCase()
@@ -14,11 +16,6 @@
   function match(code, p, data) {
     const x = data && data.product;
     if (!x || String(x.code || data.code || "").replace(/^0+/, "") !== code.replace(/^0+/, "")) return "";
-    const tokens = norm(p.he).split(" ").filter(t => t.length > 1);
-    if (!tokens.length) return "";
-    const names = [x.product_name_he, x.product_name, x.product_name_en]
-      .map(n => new Set(norm([n, x.brands].join(" ")).split(" ")));
-    if (!names.some(words => tokens.every(t => words.has(t)))) return "";
     try {
       const url = new URL(x.image_front_small_url || x.image_front_url);
       if (url.protocol !== "https:" || !/^images\.open(food|beauty|products)facts\.org$/.test(url.hostname)) return "";
@@ -42,8 +39,8 @@
     const credit = el.parentElement && el.parentElement.querySelector(".photo-credit");
     if (credit) {
       credit.hidden = false;
-      credit.href = "https://" + entry.host + "/product/" + encodeURIComponent(el.dataset.photoCode);
-      credit.textContent = entry.label + " · CC BY-SA";
+      credit.href = entry.host ? "https://" + entry.host + "/product/" + encodeURIComponent(el.dataset.photoCode) : "https://www.shufersal.co.il/online/he/search/results?q=" + encodeURIComponent(el.dataset.photoCode);
+      credit.textContent = entry.label + (entry.host ? " · CC BY-SA" : "");
     }
   }
   async function lookup(code, p) {
@@ -70,6 +67,10 @@
       const rect = el.getBoundingClientRect();
       if (!rect.width || rect.bottom < 0 || rect.top > innerHeight + 100) continue;
       el.dataset.photoCode = code;
+      const retailer = retailerLinks[code];
+      if (retailer && retailer.url) {
+        paint(el, {url: retailer.url, label: retailer.source}); continue;
+      }
       const entry = cache[code];
       if (entry && Date.now() - entry.time < (entry.url ? 30 : 7) * DAY) {
         paint(el, entry); continue;
