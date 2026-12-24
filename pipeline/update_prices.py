@@ -68,6 +68,40 @@ def read_ref(key, ref):
     return xml_root(path.read_bytes())
 
 
+def collect_promos(key, chain, today, staging):
+    refs = latest_files(chain, ilp.FileType.PROMO_FULL, today)
+    result = {}
+    def read_promo(entry):
+        sid, ref = entry
+        return sid, ilp.parse(ET.tostring(read_ref(key, ref), encoding="utf-8"))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for sid, data in pool.map(read_promo, sorted(refs.items())):
+            price_file = staging / "prices" / key / (sid + ".json")
+            if not price_file.exists():
+                continue
+            base = json.loads(price_file.read_text(encoding="utf-8"))["prices"]
+            selected = []
+            for promo in data.promotions:
+                if (promo.is_coupon or promo.additional_restrictions or promo.remarks
+                    or (promo.club_id and not promo.club_id.startswith("0"))
+                    or (promo.min_items_offered or 1) > 1 or (promo.min_purchase_amount or 0) > 0
+                    or (promo.start_time and promo.start_time.date() > today)
+                    or (promo.end_time and promo.end_time.date() < today)):
+                    continue
+                for item in promo.items:
+                    price = item.discounted_price or promo.discounted_price
+                    qty = item.min_qty or promo.min_qty or 1
+                    reward = item.reward_type if item.reward_type is not None else promo.reward_type
+                    if (reward != 3 or item.is_gift_item or qty > 1 or (item.min_purchase_amount or 0) > 0
+                        or not price or price <= 0 or item.item_code not in base or float(price) >= base[item.item_code]):
+                        continue
+                    selected.append((base[item.item_code] - float(price), [item.item_code, float(price), promo.description or item.item_code,
+                                      promo.end_time.date().isoformat() if promo.end_time else ""]))
+            if selected:
+                result[sid] = [entry for _, entry in sorted(selected, key=lambda x: -x[0])[:60]]
+    write_json(staging / "promos" / (key + ".json"), result)
+
+
 def main():
     today = dt.date.today()
     previous_branches = json.loads((OUT / "branches.json").read_text(encoding="utf-8")) if (OUT / "branches.json").exists() else {}
@@ -127,6 +161,7 @@ def main():
         branches[key] = sorted((b for sid, b in known.items() if sid in refs), key=lambda b: (b["c"], b["n"]))
         sources[key] = {"oldest": min(used), "newest": max(used), "stores": len(used)}
         print(chain, len(used), "magasins", flush=True)
+        collect_promos(key, chain, today, staging)
     products = []
     for code, by_chain in prices.items():
         values = []
@@ -138,9 +173,6 @@ def main():
     write_json(staging / "products.json", products)
     write_json(staging / "branches.json", branches)
     write_json(staging / "meta.json", {"updated": today.isoformat(), "products": len(products), "sources": sources})
-    # Never carry promotions from a previous download into a new snapshot.
-    for key in CHAINS:
-        write_json(staging / "promos" / (key + ".json"), {})
     # Copy only after every chain has produced valid data.
     import shutil
     for path in staging.rglob("*.json"):

@@ -324,6 +324,8 @@ function promoBlock(id){
     var opts=BR[id].map(function(b){return '<option value="'+esc(branchLabel(b))+'"></option>'}).join("");
     head='<input class="br-search" type="search" list="branches-'+id+'" data-br-search="'+id+'" value="'+esc(selected?branchLabel(selected):"")+'" placeholder="חפשו סניף או עיר" aria-label="חיפוש סניף או עיר"><datalist id="branches-'+id+'">'+opts+'</datalist>';
     var d=PD[id]&&PD[id][brs[id]];
+    var source=BR_PRICE_CACHE[id+"/"+brs[id]];
+    if(source)head+='<p class="note">מחירי הסניף לפי פרסום מ־'+esc(source.updated.replace("T"," "))+'</p>';
     if(!brs[id])head+='<p class="note">בחרו את הסניף שלכם כדי לראות את מבצעי היום.</p>';
     else if(!PD[id])head+='<p class="note">טוענים מבצעים…</p>';
     else if(!d||!d.length)head+='<p class="note">אין מבצעים להיום בסניף הזה.</p>';
@@ -806,7 +808,7 @@ function loadBranchPrices(id){
   if(BR_PRICE_CACHE[key]){setBranchPrices(id,BR_PRICE_CACHE[key].prices);return}
   setBranchPrices(id,null);
   jget("data/prices/"+id+"/"+encodeURIComponent(sid)+".json").then(function(values){
-    BR_PRICE_CACHE[key]=values;if(brs[id]===sid)setBranchPrices(id,values.prices);
+    BR_PRICE_CACHE[key]=values;if(brs[id]===sid){setBranchPrices(id,values.prices);drawStores()}
   }).catch(function(){if(brs[id]===sid)setBranchPrices(id,null)});
 }
 function applyPD(id){var l=PD[id]&&PD[id][brs[id]];PROMOS[id]=(l||[]).map(function(x){return[x[0],x[1]]})}
