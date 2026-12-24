@@ -803,6 +803,7 @@ function setBranchPrices(id, values){
 function loadBranchPrices(id){
   if(!DATA_META.sources)return;
   var sid=brs[id]||"";
+  if(sid&&BR[id]&&!BR[id].some(function(b){return b.id===sid})){brs[id]="";save();sid=""}
   if(!sid){setBranchPrices(id,undefined);return}
   var key=id+"/"+sid;
   if(BR_PRICE_CACHE[key]){setBranchPrices(id,BR_PRICE_CACHE[key].prices);return}
@@ -878,7 +879,7 @@ jget("data/products.json").then(function(a){
   PRODUCTS=a;BASE_PRICES=a.map(function(p){return p.p.slice()});PROMOS={};REAL=true;DATA_STATUS="ready";
   return Promise.all([jget("data/branches.json").then(function(b){BR=b}).catch(function(){}),jget("data/meta.json").then(function(m){DATA_META=m}).catch(function(){})]).then(function(){
     if(DATA_META.sources){
-      $("priceNotice").textContent="נתוני הרשתות מ־"+DATA_META.updated+". לאחר בחירת סניף מוצגים מחיריו. ללא בחירת סניף מוצג מחיר חציוני ברשת. המחיר בקופה עשוי להשתנות.";
+      $("priceNotice").textContent="הנתונים עודכנו ב־"+DATA_META.updated+". לאחר בחירת סניף מוצגים מחיריו. ללא בחירת סניף מוצג מחיר חציוני ברשת. המחיר בקופה עשוי להשתנות.";
       STORES.forEach(function(s){if(brs[s.id])loadBranchPrices(s.id)});
     }else $("priceNotice").textContent="מחיר חציוני ברשת לפי הנתונים שפורסמו. המחירים עשויים להשתנות בין סניפים.";
     loadFavsPD();after()

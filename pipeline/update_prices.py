@@ -59,17 +59,17 @@ def latest_files(chain, kind, today):
     return latest
 
 
-def read_ref(key, ref):
+def read_ref(key, ref, attempts=3):
     path = CACHE / key / ref.name
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        for attempt in range(3):
+        for attempt in range(attempts):
             try:
                 data = ilp.download(ref)
                 root = xml_root(data)  # Reject incomplete downloads before caching.
                 break
             except Exception:
-                if attempt == 2:
+                if attempt == attempts - 1:
                     raise
                 time.sleep(2 ** attempt)
         path.write_bytes(data)
@@ -87,12 +87,12 @@ def collect_promos(key, chain, today, staging):
     def read_promo(entry):
         sid, ref = entry
         try:
-            return sid, ilp.parse(ET.tostring(read_ref(key, ref), encoding="utf-8"))
+            return sid, ilp.parse(ET.tostring(read_ref(key, ref, attempts=1), encoding="utf-8"))
         except Exception:
             return sid, None
     with ThreadPoolExecutor(max_workers=4) as pool:
         for sid, data in pool.map(read_promo, sorted(refs.items())):
-            if data is None:
+            if data is None or not hasattr(data, "promotions"):
                 continue
             price_file = staging / "prices" / key / (sid + ".json")
             if not price_file.exists():
@@ -142,15 +142,23 @@ def main():
         except (ilp.FileNotFound, ilp.PortalError):
             print("Liste des magasins indisponible, utilisation des noms précédents.", flush=True)
         used = []
+        available = set()
         def read_entry(entry):
             sid, ref = entry
-            return sid, ref, read_ref(key, ref)
+            try:
+                return sid, ref, read_ref(key, ref)
+            except Exception as exc:
+                print("Catalogue indisponible", chain, sid, type(exc).__name__, flush=True)
+                return sid, ref, None
         with ThreadPoolExecutor(max_workers=4) as pool:
           for sid, ref, root in pool.map(read_entry, sorted(refs.items())):
+            if root is None:
+                continue
             header = fields(root)
             actual_sid = (header.get("storeid") or sid).lstrip("0") or "0"
             if actual_sid != sid:
-                raise RuntimeError(f"Identifiant de magasin incohérent pour {chain}: {sid}/{actual_sid}")
+                print("Identifiant de magasin incohérent", chain, sid, actual_sid, flush=True)
+                continue
             rows = {}
             for node in root.iter():
                 if node.tag.rsplit("}", 1)[-1].lower() != "item":
@@ -170,14 +178,18 @@ def main():
                 rows[code] = round(price, 2)
                 names[code][name] += 1
             if not rows:
-                raise RuntimeError(f"Catalogue vide pour {chain}/{sid}. Publication annulée.")
+                print("Catalogue vide", chain, sid, flush=True)
+                continue
             for code, price in rows.items():
                 prices[code].setdefault(key, []).append(price)
             write_json(staging / "prices" / key / (sid + ".json"),
                        {"updated": ref.published_at.isoformat(timespec="minutes"), "prices": rows})
             known.setdefault(sid, {"id": sid, "n": sid, "c": ""})
             used.append(ref.published_at.isoformat(timespec="minutes"))
-        branches[key] = sorted((b for sid, b in known.items() if sid in refs), key=lambda b: (b["c"], b["n"]))
+            available.add(sid)
+        if not used:
+            raise RuntimeError(f"Aucun catalogue lisible pour {chain}. Publication annulée.")
+        branches[key] = sorted((b for sid, b in known.items() if sid in available), key=lambda b: (b["c"], b["n"]))
         sources[key] = {"oldest": min(used), "newest": max(used), "stores": len(used)}
         print(chain, len(used), "magasins", flush=True)
         collect_promos(key, chain, today, staging)
@@ -198,6 +210,13 @@ def main():
         dest = OUT / path.relative_to(staging)
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, dest)
+    for path in (OUT / "prices").glob("*/*.json"):
+        if not (staging / path.relative_to(OUT)).exists():
+            path.unlink()
+    cutoff = time.time() - 3 * 86400
+    for path in CACHE.glob("*/*"):
+        if path.is_file() and path.stat().st_mtime < cutoff and path.name.lower().startswith(("pricefull", "promofull")):
+            path.unlink()
     print("Produits publiables", len(products), flush=True)
     stage_dir.cleanup()
 
