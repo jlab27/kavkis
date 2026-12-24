@@ -62,13 +62,15 @@ def read_ref(key, ref):
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         data = ilp.download(ref)
-        xml_root(data)  # Reject incomplete downloads before caching.
+        root = xml_root(data)  # Reject incomplete downloads before caching.
         path.write_bytes(data)
+        return root
     return xml_root(path.read_bytes())
 
 
 def main():
     today = dt.date.today()
+    previous_branches = json.loads((OUT / "branches.json").read_text(encoding="utf-8")) if (OUT / "branches.json").exists() else {}
     prices = collections.defaultdict(dict)
     names = collections.defaultdict(collections.Counter)
     branches, sources = {}, {}
@@ -79,11 +81,14 @@ def main():
         refs = latest_files(chain, ilp.FileType.PRICE_FULL, today)
         if not refs:
             raise RuntimeError(f"Aucun catalogue récent pour {chain}. Publication annulée.")
-        store_list = ilp.get_stores(chain)
-        known = {}
-        for store in store_list.stores:
-            sid = store.store_id.lstrip("0") or "0"
-            known[sid] = {"id": sid, "n": store.name or sid, "c": store.city or ""}
+        known = {b["id"]: b for b in previous_branches.get(key, [])}
+        try:
+            store_list = ilp.get_stores(chain)
+            for store in store_list.stores:
+                sid = store.store_id.lstrip("0") or "0"
+                known[sid] = {"id": sid, "n": store.name or sid, "c": store.city or ""}
+        except ilp.FileNotFound:
+            print("Liste des magasins indisponible, utilisation des noms précédents.", flush=True)
         used = []
         def read_entry(entry):
             sid, ref = entry
@@ -96,6 +101,8 @@ def main():
                 raise RuntimeError(f"Identifiant de magasin incohérent pour {chain}: {sid}/{actual_sid}")
             rows = {}
             for node in root.iter():
+                if node.tag.rsplit("}", 1)[-1].lower() != "item":
+                    continue
                 f = fields(node)
                 code = f.get("itemcode", "")
                 if not re.fullmatch(r"\d{8,14}", code) or f.get("bisweighted", "0").lower() in ("1", "true"):
@@ -117,7 +124,7 @@ def main():
                        {"updated": ref.published_at.isoformat(timespec="minutes"), "prices": rows})
             known.setdefault(sid, {"id": sid, "n": sid, "c": ""})
             used.append(ref.published_at.isoformat(timespec="minutes"))
-        branches[key] = sorted(known.values(), key=lambda b: (b["c"], b["n"]))
+        branches[key] = sorted((b for sid, b in known.items() if sid in refs), key=lambda b: (b["c"], b["n"]))
         sources[key] = {"oldest": min(used), "newest": max(used), "stores": len(used)}
         print(chain, len(used), "magasins", flush=True)
     products = []
