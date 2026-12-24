@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 import io
 import tempfile
+import time
 from pathlib import Path
 
 import israeli_prices as ilp
@@ -62,21 +63,37 @@ def read_ref(key, ref):
     path = CACHE / key / ref.name
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        data = ilp.download(ref)
-        root = xml_root(data)  # Reject incomplete downloads before caching.
+        for attempt in range(3):
+            try:
+                data = ilp.download(ref)
+                root = xml_root(data)  # Reject incomplete downloads before caching.
+                break
+            except Exception:
+                if attempt == 2:
+                    raise
+                time.sleep(2 ** attempt)
         path.write_bytes(data)
         return root
     return xml_root(path.read_bytes())
 
 
 def collect_promos(key, chain, today, staging):
-    refs = latest_files(chain, ilp.FileType.PROMO_FULL, today)
+    try:
+        refs = latest_files(chain, ilp.FileType.PROMO_FULL, today)
+    except Exception as exc:
+        print("Promotions indisponibles", chain, type(exc).__name__, flush=True)
+        refs = {}
     result = {}
     def read_promo(entry):
         sid, ref = entry
-        return sid, ilp.parse(ET.tostring(read_ref(key, ref), encoding="utf-8"))
+        try:
+            return sid, ilp.parse(ET.tostring(read_ref(key, ref), encoding="utf-8"))
+        except Exception:
+            return sid, None
     with ThreadPoolExecutor(max_workers=4) as pool:
         for sid, data in pool.map(read_promo, sorted(refs.items())):
+            if data is None:
+                continue
             price_file = staging / "prices" / key / (sid + ".json")
             if not price_file.exists():
                 continue
@@ -122,7 +139,7 @@ def main():
             for store in store_list.stores:
                 sid = store.store_id.lstrip("0") or "0"
                 known[sid] = {"id": sid, "n": store.name or sid, "c": store.city or ""}
-        except ilp.FileNotFound:
+        except (ilp.FileNotFound, ilp.PortalError):
             print("Liste des magasins indisponible, utilisation des noms précédents.", flush=True)
         used = []
         def read_entry(entry):
