@@ -880,6 +880,7 @@ jget("data/products.json").then(function(a){
   return Promise.all([jget("data/branches.json").then(function(b){BR=b}).catch(function(){}),jget("data/meta.json").then(function(m){DATA_META=m}).catch(function(){})]).then(function(){
     if(DATA_META.sources){
       $("priceNotice").textContent="הנתונים עודכנו ב־"+DATA_META.updated+". לאחר בחירת סניף מוצגים מחיריו. ללא בחירת סניף מוצג מחיר חציוני ברשת. המחיר בקופה עשוי להשתנות.";
+      if(Date.now()-new Date(DATA_META.updated+"T12:00:00").getTime()>48*60*60*1000)$("priceNotice").textContent="הנתונים לא עודכנו לאחרונה. "+$("priceNotice").textContent;
       STORES.forEach(function(s){if(brs[s.id])loadBranchPrices(s.id)});
     }else $("priceNotice").textContent="מחיר חציוני ברשת לפי הנתונים שפורסמו. המחירים עשויים להשתנות בין סניפים.";
     loadFavsPD();after()
