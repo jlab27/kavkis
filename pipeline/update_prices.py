@@ -14,6 +14,7 @@ import zipfile
 import io
 import tempfile
 import time
+import threading
 from pathlib import Path
 
 import israeli_prices as ilp
@@ -27,7 +28,23 @@ CHAINS = {
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT.parent / "kavkis-price-cache"
 OUT = ROOT / "docs" / "data"
-DOWNLOAD_HTTP = HttpClient(timeout=12, retries=1)
+ADAPTERS = {}
+ADAPTER_LOCK = threading.Lock()
+
+
+def adapter_for(chain):
+    with ADAPTER_LOCK:
+        if chain not in ADAPTERS:
+            ADAPTERS[chain] = ilp.get_adapter(chain, client=HttpClient(timeout=12, retries=1))
+        return ADAPTERS[chain]
+
+
+def download_ref(ref):
+    adapter = adapter_for(ref.chain)
+    if getattr(adapter, "_csrf", True) is None:
+        with ADAPTER_LOCK:
+            return adapter.download(ref)
+    return adapter.download(ref)
 
 
 def bounded_map(function, entries):
@@ -80,7 +97,7 @@ def read_ref(key, ref, attempts=3):
         path.parent.mkdir(parents=True, exist_ok=True)
         for attempt in range(attempts):
             try:
-                data = ilp.get_adapter(ref.chain, client=DOWNLOAD_HTTP).download(ref)
+                data = download_ref(ref)
                 root = xml_root(data)  # Reject incomplete downloads before caching.
                 break
             except Exception:
