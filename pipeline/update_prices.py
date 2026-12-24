@@ -28,6 +28,19 @@ CACHE = ROOT.parent / "kavkis-price-cache"
 OUT = ROOT / "docs" / "data"
 
 
+def bounded_map(function, entries):
+    """Keep only a few decompressed catalogs in memory at once."""
+    from itertools import islice
+    iterator = iter(entries)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        pending = collections.deque(pool.submit(function, e) for e in islice(iterator, 4))
+        while pending:
+            yield pending.popleft().result()
+            entry = next(iterator, None)
+            if entry is not None:
+                pending.append(pool.submit(function, entry))
+
+
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
@@ -90,8 +103,7 @@ def collect_promos(key, chain, today, staging):
             return sid, ilp.parse(ET.tostring(read_ref(key, ref, attempts=1), encoding="utf-8"))
         except Exception:
             return sid, None
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for sid, data in pool.map(read_promo, sorted(refs.items())):
+    for sid, data in bounded_map(read_promo, sorted(refs.items())):
             if data is None or not hasattr(data, "promotions"):
                 continue
             price_file = staging / "prices" / key / (sid + ".json")
@@ -150,8 +162,7 @@ def main():
             except Exception as exc:
                 print("Catalogue indisponible", chain, sid, type(exc).__name__, flush=True)
                 return sid, ref, None
-        with ThreadPoolExecutor(max_workers=4) as pool:
-          for sid, ref, root in pool.map(read_entry, sorted(refs.items())):
+        for sid, ref, root in bounded_map(read_entry, sorted(refs.items())):
             if root is None:
                 continue
             header = fields(root)
