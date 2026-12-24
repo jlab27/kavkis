@@ -7,8 +7,9 @@
     ["world.openproductsfacts.org", "Open Products Facts"]
   ];
   let cache = {}, busy = false, nextRequest = 0;
-  let retailerLinks = {};
-  fetch("data/photo-links.json").then(r => r.ok ? r.json() : {}).then(d => { retailerLinks = d; }).catch(() => {});
+  let retailerLinks = {}, linksReady = false;
+  fetch("data/photo-links.json?v=4").then(r => r.ok ? r.json() : {})
+    .then(d => { retailerLinks = d; }).catch(() => {}).finally(() => { linksReady = true; });
   const pending = new Set(), products = new Map();
   try { cache = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (_) {}
   const norm = s => String(s || "").normalize("NFKD").toLowerCase()
@@ -58,7 +59,7 @@
     return {url: "", time: Date.now()};
   }
   async function scan() {
-    if (busy || typeof PRODUCTS === "undefined" || !PRODUCTS.length) return;
+    if (!linksReady || busy || typeof PRODUCTS === "undefined" || !PRODUCTS.length) return;
     if (!products.size) PRODUCTS.forEach(p => products.set(String(p.code), p));
     const elements = [...document.querySelectorAll(".ph[data-bc]")];
     for (const el of elements) {
